@@ -31,6 +31,8 @@ jobs:
           repository: cvermot/coursBia
           ref: main
           path: source
+          sparse-checkout: /docs/
+          sparse-checkout-cone-mode: false
           persist-credentials: false
 
       - name: Configurer GitHub Pages
