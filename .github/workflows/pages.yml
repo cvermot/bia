@@ -1,0 +1,138 @@
+name: Publication du miroir BIA
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/pages.yml"
+  workflow_dispatch:
+  schedule:
+    - cron: "23 * * * *"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: github-pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: read
+    steps:
+      - name: Récupérer les sources du site
+        id: source
+        uses: actions/checkout@v7
+        with:
+          repository: cvermot/coursBia
+          ref: main
+          path: source
+          persist-credentials: false
+
+      - name: Configurer GitHub Pages
+        uses: actions/configure-pages@v6
+
+      - name: Configurer l'adresse du miroir
+        run: |
+          printf '\nurl: "https://cvermot.github.io"\nbaseurl: "/bia"\n' >> source/docs/_config.yml
+          mkdir -p _site
+
+      - name: Construire le site Jekyll
+        uses: actions/jekyll-build-pages@v1
+        with:
+          source: ./source/docs
+          destination: ./_site
+          build_revision: ${{ steps.source.outputs.commit }}
+
+      - name: Rendre le site modifiable par le runner
+        run: sudo chown -R "$(id -u):$(id -g)" _site
+
+      - name: Rechercher le dernier cours disponible
+        id: cours
+        env:
+          GH_TOKEN: ${{ secrets.SOURCE_ACTIONS_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::error::Configurer le secret SOURCE_ACTIONS_TOKEN pour lire les artefacts de cvermot/coursBia."
+            exit 1
+          fi
+          artifacts=$(gh api --paginate --slurp \
+            "repos/cvermot/coursBia/actions/artifacts?name=CoursBIA-HTML&per_page=100" |
+            jq -r '[.[].artifacts[] |
+              select(.name == "CoursBIA-HTML" and .expired == false and
+                     (.expires_at | fromdateiso8601 > now) and
+                     .workflow_run.head_branch == "main" and
+                     .workflow_run.head_repository_id == .workflow_run.repository_id)] |
+              sort_by(.created_at) | reverse | .[] | [.workflow_run.id, .id] | @tsv')
+          while IFS=$'\t' read -r run_id artifact_id; do
+            [ -n "$run_id" ] || continue
+            valid_run=$(gh api "repos/cvermot/coursBia/actions/runs/$run_id" \
+              --jq 'select(.path == ".github/workflows/html.yml" and .status == "completed" and
+                           .conclusion == "success" and .head_branch == "main" and
+                           .head_repository.full_name == "cvermot/coursBia" and
+                           (.event == "schedule" or .event == "workflow_dispatch" or .event == "push")) | .id')
+            if [ -n "$valid_run" ]; then
+              echo "run_id=$run_id" >> "$GITHUB_OUTPUT"
+              echo "artifact_id=$artifact_id" >> "$GITHUB_OUTPUT"
+              echo "Cours HTML : exécution $run_id, artefact $artifact_id."
+              exit 0
+            fi
+          done <<< "$artifacts"
+          echo "::error::Aucun artefact HTML non expiré : le miroir existant n'est pas remplacé."
+          exit 1
+
+      - name: Télécharger le cours
+        uses: actions/download-artifact@v8
+        with:
+          repository: cvermot/coursBia
+          artifact-ids: ${{ steps.cours.outputs.artifact_id }}
+          path: ./_site/cours
+          github-token: ${{ secrets.SOURCE_ACTIONS_TOKEN }}
+          run-id: ${{ steps.cours.outputs.run_id }}
+
+      - name: Vérifier et protéger le miroir de l'indexation
+        run: |
+          test -f _site/index.html
+          test -f _site/cours/index.html
+          printf 'User-agent: *\nDisallow: /\n' > _site/robots.txt
+          python3 - <<'PY'
+          import re
+          from pathlib import Path
+
+          for page in Path("_site").rglob("*.html"):
+              html = page.read_text(encoding="utf-8")
+              html = html.replace("https://brevet.initiation.aero/", "/bia/")
+              html, count = re.subn(
+                  r"<head(?:\s[^>]*)?>",
+                  r'\g<0>\n<meta name="robots" content="noindex, nofollow">',
+                  html, count=1, flags=re.IGNORECASE,
+              )
+              if count != 1:
+                  raise SystemExit(f"Balise <head> introuvable : {page}")
+              page.write_text(html, encoding="utf-8")
+          PY
+
+      - name: Préparer le site pour GitHub Pages
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: ./_site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Déployer sur GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v5
