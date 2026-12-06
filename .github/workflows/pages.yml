@@ -102,20 +102,79 @@ jobs:
           test -f _site/cours/index.html
           printf 'User-agent: *\nDisallow: /\n' > _site/robots.txt
           python3 - <<'PY'
+          import html
           import re
+          from html.parser import HTMLParser
           from pathlib import Path
+          from urllib.parse import quote
 
-          for page in Path("_site").rglob("*.html"):
-              html = page.read_text(encoding="utf-8")
-              html = html.replace("https://brevet.initiation.aero/", "/bia/")
-              html, count = re.subn(
-                  r"<head(?:\s[^>]*)?>",
-                  r'\g<0>\n<meta name="robots" content="noindex, nofollow">',
-                  html, count=1, flags=re.IGNORECASE,
+          class CanonicalLinks(HTMLParser):
+              def __init__(self, source):
+                  super().__init__()
+                  self.offsets = [0]
+                  for line in source.splitlines(keepends=True):
+                      self.offsets.append(self.offsets[-1] + len(line))
+                  self.spans = []
+
+              def handle_starttag(self, tag, attrs):
+                  if tag == "link" and any(
+                      name == "rel" and value and "canonical" in value.lower().split()
+                      for name, value in attrs
+                  ):
+                      line, column = self.getpos()
+                      start = self.offsets[line - 1] + column
+                      self.spans.append((start, start + len(self.get_starttag_text())))
+
+          site = Path("_site")
+          original = "https://brevet.initiation.aero/"
+          message = (
+              '<p>Ces pages sont un miroir du cours disponible sur '
+              f'<a href="{original}cours/">{original}cours/</a>.</p>'
+          )
+
+          for page in site.rglob("*.html"):
+              content = page.read_text(encoding="utf-8")
+              content = content.replace(original, "/bia/")
+              head = re.search(
+                  r"(<head(?:\s[^>]*)?>)(.*?)(</head\s*>)",
+                  content, flags=re.IGNORECASE | re.DOTALL,
               )
-              if count != 1:
-                  raise SystemExit(f"Balise <head> introuvable : {page}")
-              page.write_text(html, encoding="utf-8")
+              if not head:
+                  raise SystemExit(f"Balises <head> introuvables ou incomplètes : {page}")
+
+              relative = page.relative_to(site)
+              path = relative.parent.as_posix() + "/" if relative.name == "index.html" else relative.as_posix()
+              if path == "./":
+                  path = ""
+              canonical = html.escape(original + quote(path, safe="/"), quote=True)
+              head_content = head.group(2)
+              links = CanonicalLinks(head_content)
+              links.feed(head_content)
+              for start, end in reversed(links.spans):
+                  head_content = head_content[:start] + head_content[end:]
+              replacement = (
+                  head.group(1) + '\n<meta name="robots" content="noindex, nofollow">'
+                  + f'\n<link rel="canonical" href="{canonical}">'
+                  + head_content + head.group(3)
+              )
+              content = content[:head.start()] + replacement + content[head.end():]
+
+              if relative == Path("index.html"):
+                  section = re.search(
+                      r"<section(?:\s[^>]*)?>", content, flags=re.IGNORECASE,
+                  )
+                  if not section:
+                      raise SystemExit(f"Contenu principal de l'index introuvable : {page}")
+                  content = content[:section.end()] + message + content[section.end():]
+              elif relative == Path("cours/index.html"):
+                  title = re.search(
+                      r"<div\s+class=['\"]center['\"]\s*>.*?(</div\s*>)",
+                      content, flags=re.IGNORECASE | re.DOTALL,
+                  )
+                  if not title or "Cours BIA" not in title.group():
+                      raise SystemExit(f"Bloc de titre du cours introuvable : {page}")
+                  content = content[:title.start(1)] + message + content[title.start(1):]
+              page.write_text(content, encoding="utf-8")
           PY
 
       - name: Préparer le site pour GitHub Pages

@@ -27,6 +27,10 @@ Une erreur de déclenchement est signalée par le workflow du site principal,
 même si celui-ci a déjà été déployé. L'état du déploiement du miroir peut être
 consulté séparément dans l'onglet Actions de `cvermot/bia`.
 
+Les deux pages d'accueil signalent que le site est un miroir et renvoient vers
+le cours original. Chaque page HTML comporte une URL canonique vers la page
+correspondante du site principal.
+
 Le workflow ajoute `noindex, nofollow` aux pages HTML et publie un `robots.txt`
 à la racine du miroir. Cependant, le protocole robots.txt exige un fichier à
 la racine du domaine : `https://cvermot.github.io/bia/robots.txt` ne contrôle
