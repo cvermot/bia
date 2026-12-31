@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - ".github/workflows/pages.yml"
+      - "static/**"
   workflow_dispatch:
 
 permissions:
@@ -175,6 +176,60 @@ jobs:
                       raise SystemExit(f"Bloc de titre du cours introuvable : {page}")
                   content = content[:title.start(1)] + message + content[title.start(1):]
               page.write_text(content, encoding="utf-8")
+          PY
+
+      - name: Récupérer les fichiers statiques
+        uses: actions/checkout@v7
+        with:
+          path: miroir
+          sparse-checkout: /static/
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+
+      # Après le traitement HTML, pour publier ces fichiers sans les modifier.
+      - name: Ajouter les fichiers statiques
+        run: |
+          if [ -d miroir/static ]; then
+            mkdir -p _site/static
+            cp -R miroir/static/. _site/static/
+          fi
+
+      - name: Établir le bilan de taille du site
+        run: |
+          python3 - <<'PY'
+          import os
+          from collections import defaultdict
+          from pathlib import Path
+
+          LIMIT = 10**9
+          site = Path("_site")
+          files = [(p.stat().st_size, p.relative_to(site)) for p in site.rglob("*") if p.is_file()]
+          total = sum(size for size, _ in files)
+          folders = defaultdict(lambda: [0, 0])
+          for size, path in files:
+              folder = "/".join(path.parts[:-1][:2]) or "(racine)"
+              folders[folder][0] += size
+              folders[folder][1] += 1
+
+          def mo(size):
+              return f"{size / 10**6:.2f} Mo"
+
+          report = [
+              "## Taille du site GitHub Pages", "",
+              f"**{mo(total)}** dans {len(files)} fichiers, soit "
+              f"**{total / LIMIT:.1%}** de la limite de 1 Go.", "",
+              "| Dossier | Fichiers | Taille |", "|---|---:|---:|",
+          ]
+          for folder, (size, count) in sorted(folders.items(), key=lambda item: -item[1][0]):
+              report.append(f"| `{folder}` | {count} | {mo(size)} |")
+          report += ["", "### 10 plus gros fichiers", "", "| Fichier | Taille |", "|---|---:|"]
+          for size, path in sorted(files, reverse=True)[:10]:
+              report.append(f"| `{path.as_posix()}` | {mo(size)} |")
+
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as summary:
+              summary.write("\n".join(report) + "\n")
+          if total > 0.8 * LIMIT:
+              print(f"::warning::Le site occupe {total / LIMIT:.0%} de la limite de 1 Go.")
           PY
 
       - name: Préparer le site pour GitHub Pages
