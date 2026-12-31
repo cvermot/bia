@@ -19,6 +19,9 @@ Git refuse les fichiers de plus de 100 Mio et un site GitHub Pages est limité �
 1 Go. Ne pas utiliser Git LFS : le workflow publierait les pointeurs à la place
 des fichiers.
 
+Chaque exécution du workflow affiche dans son résumé la taille du site, sa
+répartition par dossier et les 10 plus gros fichiers.
+
 ## Configuration
 
 1. Dans **Settings > Pages > Build and deployment**, sélectionner **GitHub Actions**.
