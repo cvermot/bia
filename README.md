@@ -7,6 +7,18 @@ Ce dépôt publie un miroir de [brevet.initiation.aero](https://brevet.initiatio
 et peut aussi être lancé manuellement. Aucun fichier HTML généré n'est ajouté
 au dépôt.
 
+## Fichiers statiques
+
+Les fichiers placés dans le dossier `static/` de ce dépôt sont publiés sans
+modification sous <https://cvermot.github.io/bia/static/>. Par exemple,
+`static/simu/modele.bin` est disponible à l'adresse
+`https://cvermot.github.io/bia/static/simu/modele.bin`. Un push sur `main`
+modifiant ce dossier relance la publication.
+
+Git refuse les fichiers de plus de 100 Mio et un site GitHub Pages est limité à
+1 Go. Ne pas utiliser Git LFS : le workflow publierait les pointeurs à la place
+des fichiers.
+
 ## Configuration
 
 1. Dans **Settings > Pages > Build and deployment**, sélectionner **GitHub Actions**.

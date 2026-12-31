@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - ".github/workflows/pages.yml"
+      - "static/**"
   workflow_dispatch:
 
 permissions:
@@ -176,6 +177,22 @@ jobs:
                   content = content[:title.start(1)] + message + content[title.start(1):]
               page.write_text(content, encoding="utf-8")
           PY
+
+      - name: Récupérer les fichiers statiques
+        uses: actions/checkout@v7
+        with:
+          path: miroir
+          sparse-checkout: /static/
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+
+      # Après le traitement HTML, pour publier ces fichiers sans les modifier.
+      - name: Ajouter les fichiers statiques
+        run: |
+          if [ -d miroir/static ]; then
+            mkdir -p _site/static
+            cp -R miroir/static/. _site/static/
+          fi
 
       - name: Préparer le site pour GitHub Pages
         uses: actions/upload-pages-artifact@v5
