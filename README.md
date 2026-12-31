@@ -19,6 +19,9 @@ Git refuse les fichiers de plus de 100 Mio et un site GitHub Pages est limité �
 1 Go. Ne pas utiliser Git LFS : le workflow publierait les pointeurs à la place
 des fichiers.
 
+Chaque exécution du workflow affiche dans son résumé la taille du site, sa
+répartition par dossier et les 10 plus gros fichiers.
+
 ## Generation de france.pmtile et world.pmtile
 Données cartographies de la france métropolitaine.
 
@@ -48,6 +51,7 @@ Toute latitude inférieure à 46.203333° est dans la carte nord, les supérieur
 ### Licence
 European Space Agency (2024).  <i>Copernicus Global Digital Elevation Model</i>.  Distributed by OpenTopography.  https://doi.org/10.5069/G9028PQB. Accessed 2026-12-31
 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved.
+
 
 ## Configuration
 
