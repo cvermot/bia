@@ -19,6 +19,36 @@ Git refuse les fichiers de plus de 100 Mio et un site GitHub Pages est limité �
 1 Go. Ne pas utiliser Git LFS : le workflow publierait les pointeurs à la place
 des fichiers.
 
+## Generation de france.pmtile et world.pmtile
+Données cartographies de la france métropolitaine.
+
+Télécharger go-pmtiles sur https://github.com/protomaps/go-pmtiles
+
+```
+pmtiles extract https://build.protomaps.com/20261231.pmtiles france.pmtiles --bbox=-5.15111,41.31667,9.56000,51.08917 --maxzoom=9
+pmtiles extract https://build.protomaps.com/20261231.pmtiles world.pmtiles --maxzoom=6
+```
+### Licence
+Données issues de protomaps.com, données elles même issues d'OpenStreetMap.
+
+## Génération de france_nord_cog.tif et france_sud_cog.tif
+Données d'élévation de la france métropolitaine.
+
+Télécharger les données Copernicus au pas de 90 m : https://portal.opentopography.org/raster?opentopoID=OTSDEM.032021.4326.1
+Les coordonnées téléchargées sont définies par le rectangle dont les coins extrèmes sont de coordonnées : (-5.15111,41.31667) et (9.56000,51.08917)
+
+Produire les fichiers GeoTiff COG (en 2 fichiers, un France Nord, un France Sud pour être sous la limite des 100 Mo de Git Hub Pages) :
+```
+gdal_translate.exe -ot Int16 -a_nodata -9999 -srcwin 0 0 17653 5865 -of COG -co COMPRESS=DEFLATE -co PREDICTOR=2 output_hh.tif france_nord_cog.tif
+gdal_translate.exe -ot Int16 -a_nodata -9999 -srcwin 0 5863 17653 5864 -of COG -co COMPRESS=DEFLATE -co PREDICTOR=2 output_hh.tif france_sud_cog.tif
+
+```
+Toute latitude inférieure à 46.203333° est dans la carte nord, les supérieures dans la carte sud.
+
+### Licence
+European Space Agency (2024).  <i>Copernicus Global Digital Elevation Model</i>.  Distributed by OpenTopography.  https://doi.org/10.5069/G9028PQB. Accessed 2026-12-31
+© DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved.
+
 ## Configuration
 
 1. Dans **Settings > Pages > Build and deployment**, sélectionner **GitHub Actions**.
